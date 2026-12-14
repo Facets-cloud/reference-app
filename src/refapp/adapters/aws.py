@@ -81,7 +81,27 @@ class SecretsManagerStore:
         self._sm = boto3.client("secretsmanager", region_name=s.aws_region)
 
     def get(self, name: str) -> str:
-        return self._sm.get_secret_value(SecretId=name)["SecretString"]
+        return unwrap_json_secret(self._sm.get_secret_value(SecretId=name)["SecretString"])
+
+
+def unwrap_json_secret(raw: str) -> str:
+    """Facets' aws_secret_manager stores a JSON object of key/value pairs. Accept either a
+    plain string or that object: SECRET_KEY picks the key, else a single-key object unwraps."""
+    import json
+    import os
+
+    try:
+        obj = json.loads(raw)
+    except ValueError:
+        return raw
+    if not isinstance(obj, dict):
+        return raw
+    key = os.environ.get("SECRET_KEY")
+    if key:
+        return str(obj[key])
+    if len(obj) == 1:
+        return str(next(iter(obj.values())))
+    raise RuntimeError("secret holds several keys; set SECRET_KEY to pick one")
 
 
 def make_queue(s: Settings) -> SQSQueue:

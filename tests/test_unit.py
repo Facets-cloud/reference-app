@@ -101,3 +101,15 @@ def test_status_aggregates_and_reports_failures(monkeypatch):
     assert r["ok"] is False
     assert r["checks"]["a"]["ok"] and not r["checks"]["b"]["ok"]
     assert "down" in r["checks"]["b"]["detail"]
+
+
+def test_unwrap_json_secret(monkeypatch):
+    from refapp.adapters.aws import unwrap_json_secret
+
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    assert unwrap_json_secret("plain") == "plain"
+    assert unwrap_json_secret('{"signing_key": "abc"}') == "abc"
+    with pytest.raises(RuntimeError):
+        unwrap_json_secret('{"a": "1", "b": "2"}')
+    monkeypatch.setenv("SECRET_KEY", "b")
+    assert unwrap_json_secret('{"a": "1", "b": "2"}') == "2"
