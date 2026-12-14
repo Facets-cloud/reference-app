@@ -22,9 +22,10 @@ def client() -> redis.Redis:
         if s.redis_url:
             _client = redis.Redis.from_url(s.redis_url, **common)
         else:
-            _client = redis.Redis(
-                host=s.redis_host, port=s.redis_port, password=s.redis_password, ssl=s.redis_tls, **common
-            )
+            from .db import split_host_port  # some modules output "host:port" as the endpoint
+
+            host, port = split_host_port(s.redis_host, s.redis_port)
+            _client = redis.Redis(host=host, port=port, password=s.redis_password, ssl=s.redis_tls, **common)
     return _client
 
 
