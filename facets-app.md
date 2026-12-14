@@ -12,7 +12,7 @@ A file-processing app: users upload a file through a web UI/API; it is stored in
 recorded in Postgres and queued; a worker checksums it, makes a thumbnail and writes results back;
 a scheduled job deletes expired data. One container image runs all three roles:
 
-- Image: `ghcr.io/<org>/reference-app:<tag>` — *TBD: final repo/tag*
+- Image: `ghcr.io/facets-cloud/reference-app:main` (public; `linux/amd64` + `linux/arm64`)
 - `api` — args `["api"]`, HTTP on port **8080**, liveness `GET /healthz`, readiness `GET /healthz`
 - `worker` — args `["worker"]`, no ports
 - `cleanup` — args `["cron"]`, schedule `0 3 * * *` (daily 03:00 UTC), concurrency: forbid
