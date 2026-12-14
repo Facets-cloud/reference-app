@@ -1,0 +1,82 @@
+# Local stack. Pick a cloud's emulators with the profile and matching env file:
+#   ./local.sh up aws      (moto: S3 + SQS w/ DLQ + Secrets Manager)
+#   ./local.sh up gcp      (Pub/Sub emulator + fake-gcs-server; secret from env)
+#   ./local.sh up azure    (Azurite blob + Service Bus emulator; secret from env)
+# then: ./smoke.sh http://localhost:8080
+
+x-app: &app
+  build: .
+  image: refapp:local
+  env_file:
+    - local/common.env
+    - local/${CLOUD:-aws}.env
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+    init: { condition: service_completed_successfully }
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: refapp, POSTGRES_PASSWORD: refapp, POSTGRES_DB: refapp }
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "refapp"], interval: 2s, retries: 30 }
+
+  redis:
+    image: redis:7-alpine
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 2s, retries: 30 }
+
+  # Creates the queue (+DLQ), bucket and secret in whichever emulator is running.
+  init:
+    <<: *app
+    command: []
+    entrypoint: ["python", "/scripts/local_init.py"]
+    volumes: ["./scripts:/scripts:ro"]
+    restart: "no"
+    depends_on: {}
+
+  api:
+    <<: *app
+    command: ["api"]
+    ports: ["8080:8080"]
+
+  worker:
+    <<: *app
+    command: ["worker"]
+
+  cron:
+    <<: *app
+    command: ["cron"]
+    restart: "no"
+    profiles: ["cron"]
+
+  # --- aws ---
+  moto:
+    image: motoserver/moto:5.0.28
+    profiles: ["aws"]
+
+  # --- gcp ---
+  pubsub:
+    image: gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators
+    command: ["gcloud", "beta", "emulators", "pubsub", "start", "--host-port=0.0.0.0:8085", "--project=local"]
+    profiles: ["gcp"]
+  gcs:
+    image: fsouza/fake-gcs-server:1.52
+    command: ["-scheme", "http", "-port", "4443", "-backend", "memory", "-public-host", "gcs:4443"]
+    profiles: ["gcp"]
+
+  # --- azure ---
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite:3.33.0
+    command: ["azurite-blob", "--blobHost", "0.0.0.0", "--skipApiVersionCheck"]
+    profiles: ["azure"]
+  servicebus:
+    image: mcr.microsoft.com/azure-messaging/servicebus-emulator:latest
+    volumes: ["./local/servicebus-config.json:/ServiceBus_Emulator/ConfigFiles/Config.json:ro"]
+    environment: { SQL_SERVER: sqledge, MSSQL_SA_PASSWORD: "Local-Only-Pa55", ACCEPT_EULA: "Y" }
+    depends_on: [sqledge]
+    profiles: ["azure"]
+  sqledge:
+    image: mcr.microsoft.com/azure-sql-edge:latest
+    environment: { ACCEPT_EULA: "Y", MSSQL_SA_PASSWORD: "Local-Only-Pa55" }
+    profiles: ["azure"]

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>refapp</title>
+<style>
+  :root { --bg:#fafafa; --fg:#1d1d1f; --muted:#6b6b70; --line:#e3e3e6; --ok:#1a7f37; --bad:#cf222e; --card:#fff; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#151517; --fg:#ececee; --muted:#9a9aa0; --line:#2c2c30; --ok:#4ac26b; --bad:#ff7b72; --card:#1c1c1f; } }
+  body { margin:0; font:15px/1.5 system-ui, sans-serif; background:var(--bg); color:var(--fg); }
+  main { max-width:860px; margin:0 auto; padding:24px 16px; }
+  h1 { font-size:20px; margin:0 0 4px; } p.sub { color:var(--muted); margin:0 0 20px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px; }
+  h2 { font-size:14px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:0 0 12px; }
+  .checks { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:8px; }
+  .check { border:1px solid var(--line); border-radius:8px; padding:8px 10px; font-size:13px; overflow-wrap:anywhere; }
+  .check b::before { content:"●  "; } .check.ok b::before { color:var(--ok); } .check.bad b::before { color:var(--bad); }
+  .check span { color:var(--muted); display:block; }
+  table { width:100%; border-collapse:collapse; font-size:13px; } td,th { text-align:left; padding:6px 4px; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-weight:500; } img { max-height:40px; border-radius:4px; vertical-align:middle; }
+  .done { color:var(--ok); } .failed { color:var(--bad); } button { font:inherit; padding:6px 12px; }
+  .wrap { overflow-x:auto; }
+</style>
+</head>
+<body>
+<main>
+  <h1>refapp</h1>
+  <p class="sub">Facets onboarding reference app — upload a file; the worker checksums it and makes a thumbnail.</p>
+
+  <section>
+    <h2>Status <span id="overall"></span></h2>
+    <div class="checks" id="checks">loading…</div>
+  </section>
+
+  <section>
+    <h2>Upload</h2>
+    <form id="f"><input type="file" name="file" required> <button>Upload</button> <span id="msg"></span></form>
+  </section>
+
+  <section>
+    <h2>Recent jobs</h2>
+    <div class="wrap"><table><thead><tr><th>File</th><th>Status</th><th>SHA-256</th><th>Thumb</th><th>Created</th></tr></thead>
+    <tbody id="jobs"></tbody></table></div>
+  </section>
+</main>
+<script>
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+async function loadStatus() {
+  try {
+    const r = await fetch("/status"); const s = await r.json();
+    document.getElementById("overall").textContent = s.ok ? "— all green (" + s.cloud + ")" : "— degraded (" + s.cloud + ")";
+    document.getElementById("checks").innerHTML = Object.entries(s.checks).map(([k, c]) =>
+      `<div class="check ${c.ok ? "ok" : "bad"}"><b>${esc(k)}</b><span>${esc(c.detail)} · ${c.ms} ms</span></div>`).join("");
+  } catch (e) { document.getElementById("checks").textContent = "status unavailable: " + e; }
+}
+async function loadJobs() {
+  const r = await fetch("/api/jobs"); if (!r.ok) return;
+  const jobs = await r.json();
+  document.getElementById("jobs").innerHTML = jobs.map(j => `<tr>
+    <td>${j.result_url ? `<a href="${esc(j.result_url)}">${esc(j.filename)}</a>` : esc(j.filename)}</td>
+    <td class="${esc(j.status)}">${esc(j.status)}${j.error ? " — " + esc(j.error) : ""}</td>
+    <td><code>${esc((j.checksum_sha256 || "").slice(0, 12))}</code></td>
+    <td>${j.thumbnail_url ? `<img src="${esc(j.thumbnail_url)}" alt="">` : ""}</td>
+    <td>${esc(new Date(j.created_at).toLocaleString())}</td></tr>`).join("");
+}
+document.getElementById("f").addEventListener("submit", async e => {
+  e.preventDefault(); const msg = document.getElementById("msg");
+  msg.textContent = "uploading…";
+  const r = await fetch("/api/uploads", { method: "POST", body: new FormData(e.target) });
+  msg.textContent = r.ok ? "queued" : "error " + r.status + ": " + (await r.text());
+  e.target.reset(); loadJobs();
+});
+loadStatus(); loadJobs(); setInterval(loadJobs, 3000); setInterval(loadStatus, 10000);
+</script>
+</body>
+</html>

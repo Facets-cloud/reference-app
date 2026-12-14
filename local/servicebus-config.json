@@ -1,0 +1,28 @@
+{
+  "UserConfig": {
+    "Namespaces": [
+      {
+        "Name": "sbemulatorns",
+        "Queues": [
+          {
+            "Name": "refapp-jobs",
+            "Properties": {
+              "DeadLetteringOnMessageExpiration": true,
+              "MaxDeliveryCount": 3,
+              "LockDuration": "PT1M",
+              "DefaultMessageTimeToLive": "PT1H",
+              "RequiresSession": false,
+              "RequiresDuplicateDetection": false,
+              "MaxSizeInMegabytes": 256,
+              "EnablePartitioning": false,
+              "DuplicateDetectionHistoryTimeWindow": "PT20S",
+              "ForwardDeadLetteredMessagesTo": "",
+              "ForwardTo": ""
+            }
+          }
+        ]
+      }
+    ],
+    "Logging": { "Type": "File" }
+  }
+}
