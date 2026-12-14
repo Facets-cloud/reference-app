@@ -113,3 +113,11 @@ def test_unwrap_json_secret(monkeypatch):
         unwrap_json_secret('{"a": "1", "b": "2"}')
     monkeypatch.setenv("SECRET_KEY", "b")
     assert unwrap_json_secret('{"a": "1", "b": "2"}') == "2"
+
+
+def test_split_host_port():
+    from refapp.db import split_host_port
+
+    assert split_host_port("db.example.com:5433", 5432) == ("db.example.com", 5433)
+    assert split_host_port("db.example.com", 5432) == ("db.example.com", 5432)
+    assert split_host_port("::1", 5432) == ("::1", 5432)

@@ -41,9 +41,10 @@ def _conninfo() -> str:
         return s.database_url
     from psycopg.conninfo import make_conninfo
 
+    host, port = split_host_port(s.db_host, s.db_port)
     return make_conninfo(
-        host=s.db_host,
-        port=s.db_port,
+        host=host,
+        port=port,
         dbname=s.db_name,
         user=s.db_user,
         password=s.db_password,
@@ -51,6 +52,15 @@ def _conninfo() -> str:
         connect_timeout=5,
         application_name="refapp",
     )
+
+
+def split_host_port(host: str, default_port: int) -> tuple[str, int]:
+    """Some modules output an endpoint as "host:port" (e.g. RDS `endpoint`). Accept both."""
+    if host.count(":") == 1:  # not an IPv6 literal
+        h, p = host.rsplit(":", 1)
+        if p.isdigit():
+            return h, int(p)
+    return host, default_port
 
 
 def pool() -> ConnectionPool:
